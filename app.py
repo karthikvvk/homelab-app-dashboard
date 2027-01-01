@@ -55,49 +55,127 @@ html,body,[data-testid="stAppViewContainer"],.stApp {
   background:var(--page)!important; color:var(--ink)!important;
   font-family:Inter,ui-sans-serif,system-ui,sans-serif!important;
 }
-[data-testid="stHeader"] { background:var(--page)!important; }
+[data-testid="stHeader"] {
+  background:transparent!important;
+  height:2.25rem!important;
+}
 [data-testid="stSidebar"],[data-testid="collapsedControl"] { display:none!important; }
-.block-container { max-width:1180px; padding:2.2rem 2rem 4rem!important; }
+.block-container { max-width:1180px; padding:3.5rem 2rem 4rem!important; }
 h1,h2,h3,p,label,[data-testid="stMarkdownContainer"] { color:var(--ink); }
-.section-title { font-size:20px; font-weight:750; letter-spacing:-.035em; margin:0; }
-.section-caption { color:var(--muted)!important; font-size:12px; margin-top:5px; }
+.section-title { font-size:24px; font-weight:800; letter-spacing:-.035em; margin:0; line-height:1.2; }
+.section-caption { color:var(--muted)!important; font-size:13px; margin-top:6px; }
+
+/* Card container + hover effect */
+[class*="st-key-card-"],
 div[data-testid="stVerticalBlockBorderWrapper"] {
-  background:#fffdf9!important; border:1px solid var(--line)!important;
-  border-radius:18px!important; padding:14px!important;
+  background:#fffdf9!important;
+  border:1px solid var(--line)!important;
+  border-radius:18px!important;
+  padding:16px!important;
   box-shadow:0 8px 22px rgba(110,58,28,.045)!important;
-  transition:border-color .18s ease,box-shadow .18s ease!important;
+  transition:transform .2s ease, border-color .2s ease, box-shadow .2s ease!important;
 }
+[class*="st-key-card-"]:hover,
 div[data-testid="stVerticalBlockBorderWrapper"]:hover {
+  transform:translateY(-3px)!important;
   border-color:var(--accent)!important;
-  box-shadow:0 0 0 1px rgba(230,91,50,.24),0 0 20px rgba(230,91,50,.13)!important;
+  box-shadow:0 12px 28px rgba(230,91,50,.14), 0 0 0 1px rgba(230,91,50,.22)!important;
 }
+
 .app-icon {
   width:42px;height:42px;display:flex;align-items:center;justify-content:center;
   border-radius:13px;background:var(--panel);color:var(--accent);
   font-size:18px;font-weight:850;
+  transition:background .2s ease, transform .2s ease;
+}
+[class*="st-key-card-"]:hover .app-icon {
+  background:var(--panel-strong);
+  transform:scale(1.05);
 }
 .app-name { font-size:17px;font-weight:800;margin:13px 0 4px;color:var(--ink); }
 .app-detail { color:var(--muted);font-size:12px;overflow-wrap:anywhere;min-height:18px;margin-bottom:10px; }
+
+/* Buttons */
 div.stButton>button,div.stLinkButton>a {
-  border-radius:11px!important;font-weight:750!important;min-height:40px;box-shadow:none!important;
+  border-radius:11px!important;
+  font-weight:750!important;
+  min-height:42px!important;
+  box-shadow:none!important;
+  transition:background .18s ease, border-color .18s ease, color .18s ease, transform .15s ease, box-shadow .18s ease!important;
 }
-div.stButton>button[kind="primary"] {
-  background:var(--accent)!important;border:1px solid var(--accent)!important;color:white!important;
+div.stButton>button[kind="primary"],
+div.stButton>button[data-testid="stBaseButton-primary"],
+.st-key-add_app_button button {
+  background:var(--accent)!important;
+  border:1px solid var(--accent)!important;
+  color:#ffffff!important;
 }
-div.stButton>button[kind="secondary"] {
-  background:var(--panel)!important;border:1px solid var(--panel)!important;color:var(--accent)!important;
+div.stButton>button[kind="primary"] *,
+div.stButton>button[data-testid="stBaseButton-primary"] *,
+.st-key-add_app_button button * {
+  color:#ffffff!important;
+}
+div.stButton>button[kind="primary"]:hover,
+div.stButton>button[data-testid="stBaseButton-primary"]:hover,
+.st-key-add_app_button button:hover {
+  background:var(--accent-dark)!important;
+  border-color:var(--accent-dark)!important;
+  color:#ffffff!important;
+  transform:translateY(-1px)!important;
+  box-shadow:0 6px 16px rgba(230,91,50,.28)!important;
+}
+div.stButton>button[kind="secondary"],
+div.stButton>button[data-testid="stBaseButton-secondary"] {
+  background:var(--panel)!important;
+  border:1px solid var(--panel)!important;
+  color:var(--accent)!important;
+}
+div.stButton>button[kind="secondary"] *,
+div.stButton>button[data-testid="stBaseButton-secondary"] * {
+  color:var(--accent)!important;
 }
 div.stLinkButton>a {
-  display:flex;width:100%;justify-content:center;background:var(--panel)!important;
-  color:var(--accent)!important;border:1px solid var(--panel)!important;
+  display:flex;width:100%;justify-content:center;align-items:center;
+  background:var(--panel)!important;
+  color:var(--accent)!important;
+  border:1px solid var(--panel)!important;
+  text-decoration:none!important;
 }
-div.stButton>button:hover,div.stLinkButton>a:hover {
-  background:var(--panel-strong)!important;border-color:#efc49f!important;color:var(--accent-dark)!important;
+div.stLinkButton>a * { color:var(--accent)!important; }
+div.stButton>button[kind="secondary"]:hover,
+div.stButton>button[data-testid="stBaseButton-secondary"]:hover,
+div.stLinkButton>a:hover {
+  background:var(--panel-strong)!important;
+  border-color:#efc49f!important;
+  color:var(--accent-dark)!important;
+  transform:translateY(-1px)!important;
 }
-button[kind="secondary"][aria-label="Remove app"] {
-  min-height:34px!important;width:36px!important;padding:0!important;
-  border:0!important;background:transparent!important;color:#a77d68!important;
+div.stButton>button[kind="secondary"]:hover *,
+div.stButton>button[data-testid="stBaseButton-secondary"]:hover *,
+div.stLinkButton>a:hover * {
+  color:var(--accent-dark)!important;
 }
+
+/* Trash / remove button */
+[class*="st-key-remove-"] button {
+  min-height:34px!important;
+  height:34px!important;
+  width:34px!important;
+  padding:0!important;
+  border:0!important;
+  border-radius:9px!important;
+  background:transparent!important;
+  color:#a77d68!important;
+}
+[class*="st-key-remove-"] button * { color:#a77d68!important; }
+[class*="st-key-remove-"] button:hover {
+  background:#fde9e2!important;
+  color:var(--accent-dark)!important;
+  transform:none!important;
+  box-shadow:none!important;
+}
+[class*="st-key-remove-"] button:hover * { color:var(--accent-dark)!important; }
+
 div[data-testid="stTextInput"] input,div[data-testid="stTextArea"] textarea {
   background:#fffdf9!important;color:var(--ink)!important;
   border:1px solid var(--line)!important;border-radius:11px!important;
@@ -111,7 +189,7 @@ div[data-testid="stDialog"]>div {
   background:#fff4e5;border:1px dashed #e7bd9e;border-radius:18px;
   padding:42px 20px;text-align:center;color:var(--muted);
 }
-@media(max-width:650px) { .block-container{padding:1.2rem 1rem 3rem!important;} }
+@media(max-width:650px) { .block-container{padding:2.5rem 1rem 3rem!important;} }
 </style>
 """, unsafe_allow_html=True)
 
@@ -132,6 +210,8 @@ def normalize_url(value):
     value = value.strip()
     if not value:
         return ""
+    if any(ch.isspace() for ch in value):
+        raise ValueError("Enter a valid HTTP or HTTPS URL without spaces. Use Terminal mode for commands.")
     if "://" not in value:
         value = "http://" + value
     parsed = urlparse(value)
@@ -182,7 +262,7 @@ apps = load_apps()
 
 # The image is used as the browser tab icon. The dashboard keeps the compact
 # original application-card layout, without a separate hero/banner panel.
-head_left, head_right = st.columns([1, 0.22], gap="small")
+head_left, head_right = st.columns([1, 0.22], gap="small", vertical_alignment="center")
 with head_left:
     st.markdown('<div class="section-title">Your applications</div>', unsafe_allow_html=True)
     st.markdown(
@@ -190,48 +270,56 @@ with head_left:
         unsafe_allow_html=True,
     )
 with head_right:
-    add_clicked = st.button("＋ Add app", key="add_app_button", type="primary", width="stretch")
+    add_clicked = st.button("＋ Add app", key="add_app_button", type="primary", use_container_width=True)
 
 
 @st.dialog("Add an app")
 def add_app_dialog():
-    with st.form("add_app_form", clear_on_submit=True):
-        name = st.text_input("App name", placeholder="e.g. Portainer or MarkItDown")
-        mode = st.radio("Launch method", ["URL", "Terminal", "Both"], horizontal=True)
-        url = ""
-        command = ""
-        if mode in ("URL", "Both"):
-            url = st.text_input("App URL", placeholder="http://192.168.1.10:9000")
-        if mode in ("Terminal", "Both"):
-            command = st.text_area(
-                "Command",
-                placeholder="docker start my-container",
-                height=100,
-                help="Enter the complete command. The Terminal API applies its server-side security checks.",
-            )
-        submitted = st.form_submit_button("Save app", type="primary", use_container_width=True)
-        if submitted:
-            try:
-                name = name.strip()
-                normalized_url = normalize_url(url) if mode in ("URL", "Both") else ""
-                if not name:
-                    raise ValueError("App name is required.")
-                if mode in ("Terminal", "Both") and not command.strip():
-                    raise ValueError("Enter a command.")
-                current = load_apps()
-                if any(x.get("name", "").casefold() == name.casefold() for x in current):
-                    raise ValueError("An app with that name already exists.")
-                current.append({
-                    "id": uuid.uuid4().hex[:12],
-                    "name": name,
-                    "mode": mode.lower(),
-                    "url": normalized_url,
-                    "command": command.strip(),
-                })
-                save_apps(current)
-                st.rerun()
-            except ValueError as exc:
-                st.error(str(exc))
+    name = st.text_input("App name", placeholder="e.g. Portainer or MarkItDown", key="add_app_name")
+    mode = st.radio(
+        "Launch method",
+        ["URL", "Terminal", "Both"],
+        horizontal=True,
+        key="add_app_mode",
+    )
+    url = ""
+    command = ""
+    if mode in ("URL", "Both"):
+        url = st.text_input("App URL", placeholder="http://192.168.1.10:9000", key="add_app_url")
+    if mode in ("Terminal", "Both"):
+        command = st.text_area(
+            "Command",
+            placeholder="docker start my-container",
+            height=100,
+            help="Enter the complete command. The Terminal API applies its server-side security checks.",
+            key="add_app_command",
+        )
+    if st.button("Save app", key="save_app_button", type="primary", use_container_width=True):
+        try:
+            name = name.strip()
+            normalized_url = normalize_url(url) if mode in ("URL", "Both") else ""
+            if not name:
+                raise ValueError("App name is required.")
+            if mode in ("URL", "Both") and not normalized_url:
+                raise ValueError("Enter a valid App URL.")
+            if mode in ("Terminal", "Both") and not command.strip():
+                raise ValueError("Enter a command.")
+            current = load_apps()
+            if any(x.get("name", "").casefold() == name.casefold() for x in current):
+                raise ValueError("An app with that name already exists.")
+            current.append({
+                "id": uuid.uuid4().hex[:12],
+                "name": name,
+                "mode": mode.lower(),
+                "url": normalized_url,
+                "command": command.strip(),
+            })
+            save_apps(current)
+            for k in ("add_app_name", "add_app_mode", "add_app_url", "add_app_command"):
+                st.session_state.pop(k, None)
+            st.rerun()
+        except ValueError as exc:
+            st.error(str(exc))
 
 
 @st.dialog("Remove application?")
@@ -269,7 +357,7 @@ else:
         mode = item.get("mode", "both" if url and command else ("terminal" if command else "url")).lower()
 
         with columns[index % 3]:
-            with st.container(border=True):
+            with st.container(border=True, key=f"card-{app_id}"):
                 top_icon, top_trash = st.columns([5, 1], vertical_alignment="center")
                 with top_icon:
                     st.markdown(
@@ -290,10 +378,14 @@ else:
                 detail = url if url else command
                 if detail:
                     st.markdown(f'<div class="app-detail">{detail}</div>', unsafe_allow_html=True)
+                else:
+                    st.markdown('<div class="app-detail">No URL or command configured</div>', unsafe_allow_html=True)
 
                 if mode == "url":
                     if url:
                         st.link_button("LAUNCH APP", url, use_container_width=True)
+                    else:
+                        st.button("MISSING URL", key=f"missing-{app_id}", use_container_width=True, disabled=True)
                 elif mode == "terminal":
                     if command and st.button(
                         "RUN COMMAND",
