@@ -15,6 +15,7 @@ import re
 import secrets
 import shlex
 import subprocess
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -128,6 +129,11 @@ def validate_command(command: str) -> list[str]:
 
     # Do not support shell composition, redirection, expansion or substitutions.
     # A command must be one executable invocation, not a shell script.
+    if "&&" in command:
+        raise HTTPException(
+            403,
+            "Command chaining with '&&' is disabled. Use Force UI on a Terminal card, or run a single command / launcher script.",
+        )
     if any(char in command for char in (";", "|", "&", "`", "$", "<", ">", "\n", "\r")):
         raise HTTPException(403, "Shell operators and command chaining are not permitted")
 
@@ -207,6 +213,103 @@ def execute(argv: list[str], timeout: int):
         raise HTTPException(404, "Executable was not found on the terminal server PATH")
     except OSError as exc:
         raise HTTPException(500, f"Execution failed: {exc}")
+
+
+def split_chain_commands(command: str) -> list[str]:
+    """Split a command string on unquoted && operators without invoking a shell."""
+    if not command or not command.strip():
+        raise HTTPException(400, "Command cannot be empty")
+    if len(command) > MAX_COMMAND_LENGTH:
+        raise HTTPException(413, "Command is too long")
+    if any(ord(ch) < 32 for ch in command):
+        raise HTTPException(403, "Control characters are not permitted")
+
+    parts: list[str] = []
+    current: list[str] = []
+    quote: Optional[str] = None
+    escaped = False
+    i = 0
+    n = len(command)
+
+    while i < n:
+        ch = command[i]
+        if escaped:
+            current.append(ch)
+            escaped = False
+            i += 1
+            continue
+        if ch == "\\" and quote != "'":
+            current.append(ch)
+            escaped = True
+            i += 1
+            continue
+        if quote is not None:
+            if ch == quote:
+                quote = None
+            current.append(ch)
+            i += 1
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            current.append(ch)
+            i += 1
+            continue
+        if ch == "&" and i + 1 < n and command[i + 1] == "&":
+            # Reject triple-or-more ampersands (e.g. &&&).
+            if i + 2 < n and command[i + 2] == "&":
+                raise HTTPException(403, "Shell operators and command chaining are not permitted")
+            segment = "".join(current).strip()
+            if not segment:
+                raise HTTPException(400, "Empty command segment in && chain")
+            parts.append(segment)
+            current = []
+            i += 2
+            continue
+        current.append(ch)
+        i += 1
+
+    if escaped or quote is not None:
+        raise HTTPException(400, "Invalid command syntax: unterminated quote or escape")
+
+    tail = "".join(current).strip()
+    if not tail:
+        raise HTTPException(400, "Empty command segment in && chain")
+    parts.append(tail)
+    return parts
+
+
+def validate_command_chain(command: str) -> list[list[str]]:
+    segments = split_chain_commands(command)
+    # Validate every segment independently before executing any of them.
+    return [validate_command(segment) for segment in segments]
+
+
+def execute_chain(argv_list: list[list[str]], timeout: int):
+    deadline = time.monotonic() + timeout
+    stdout_parts: list[str] = []
+    stderr_parts: list[str] = []
+    last_returncode = 0
+
+    for idx, argv in enumerate(argv_list, start=1):
+        remaining = int(deadline - time.monotonic())
+        if remaining <= 0:
+            raise HTTPException(408, f"Command exceeded its {timeout}-second timeout")
+        result = execute(argv, remaining)
+        if result["stdout"]:
+            prefix = f"[step {idx}]\n" if len(argv_list) > 1 else ""
+            stdout_parts.append(f"{prefix}{result['stdout']}")
+        if result["stderr"]:
+            prefix = f"[step {idx}]\n" if len(argv_list) > 1 else ""
+            stderr_parts.append(f"{prefix}{result['stderr']}")
+        last_returncode = result["returncode"]
+        if last_returncode != 0:
+            break
+
+    return {
+        "returncode": last_returncode,
+        "stdout": "\n".join(stdout_parts)[-20000:],
+        "stderr": "\n".join(stderr_parts)[-20000:],
+    }
 
 
 @app.get("/health")

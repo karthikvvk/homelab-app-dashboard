@@ -287,6 +287,7 @@ def add_app_dialog():
     )
     url = ""
     command = ""
+    force_ui = False
     if mode in ("URL", "Both"):
         url = st.text_input("App URL", placeholder="http://192.168.1.10:9000", key="add_app_url")
     if mode in ("Terminal", "Both"):
@@ -294,8 +295,15 @@ def add_app_dialog():
             "Command",
             placeholder="docker start my-container",
             height=100,
-            help="Enter the complete command. The Terminal API applies its server-side security checks.",
+            help="Enter a single command. Chaining with '&&' is disabled; use Force UI on a Terminal card or a launcher script instead.",
             key="add_app_command",
+        )
+    if mode == "Terminal":
+        force_ui = st.toggle(
+            "Force UI",
+            value=False,
+            key="add_app_force_ui",
+            help="When ON, opens the app UI in a browser tab using Python's webbrowser module instead of chaining commands with '&&'.",
         )
     if st.button("Save app", key="save_app_button", type="primary", use_container_width=True):
         try:
@@ -316,9 +324,10 @@ def add_app_dialog():
                 "mode": mode.lower(),
                 "url": normalized_url,
                 "command": command.strip(),
+                "force_ui": bool(force_ui) if mode == "Terminal" else False,
             })
             save_apps(current)
-            for k in ("add_app_name", "add_app_mode", "add_app_url", "add_app_command"):
+            for k in ("add_app_name", "add_app_mode", "add_app_url", "add_app_command", "add_app_force_ui"):
                 st.session_state.pop(k, None)
             st.rerun()
         except ValueError as exc:
@@ -347,6 +356,7 @@ def edit_app_dialog(item):
     )
     url = ""
     command = ""
+    force_ui = False
     if mode in ("URL", "Both"):
         url = st.text_input(
             "App URL",
@@ -360,8 +370,15 @@ def edit_app_dialog(item):
             value=item.get("command", ""),
             placeholder="docker start my-container",
             height=100,
-            help="Enter the complete command. The Terminal API applies its server-side security checks.",
+            help="Enter a single command. Chaining with '&&' is disabled; use Force UI on a Terminal card or a launcher script instead.",
             key=f"edit_command_{app_id}",
+        )
+    if mode == "Terminal":
+        force_ui = st.toggle(
+            "Force UI",
+            value=bool(item.get("force_ui", False)),
+            key=f"edit_force_ui_{app_id}",
+            help="When ON, opens the app UI in a browser tab using Python's webbrowser module instead of chaining commands with '&&'.",
         )
     if st.button("Save changes", key=f"save_edit_{app_id}", type="primary", use_container_width=True):
         try:
@@ -388,11 +405,18 @@ def edit_app_dialog(item):
                         "mode": mode.lower(),
                         "url": normalized_url,
                         "command": command.strip(),
+                        "force_ui": bool(force_ui) if mode == "Terminal" else False,
                     })
                 else:
                     updated.append(x)
             save_apps(updated)
-            for k in (f"edit_name_{app_id}", f"edit_mode_{app_id}", f"edit_url_{app_id}", f"edit_command_{app_id}"):
+            for k in (
+                f"edit_name_{app_id}",
+                f"edit_mode_{app_id}",
+                f"edit_url_{app_id}",
+                f"edit_command_{app_id}",
+                f"edit_force_ui_{app_id}",
+            ):
                 st.session_state.pop(k, None)
             st.rerun()
         except ValueError as exc:
