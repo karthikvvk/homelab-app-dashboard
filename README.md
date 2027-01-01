@@ -27,11 +27,11 @@ python3 -c 'import secrets; print(secrets.token_urlsafe(40))'
 Set the same token in a `.env` file beside `app.py` (ignored by git):
 
 ```bash
-cat > /home/muruga/userprograms/LapServer/.env <<'EOF'
+cat > /home/user_name/userprograms/LapServer/.env <<'EOF'
 TERMINAL_API_TOKEN=paste-a-long-random-token-here
 TERMINAL_API_URL=http://127.0.0.1:8765
 EOF
-chmod 600 /home/muruga/userprograms/LapServer/.env
+chmod 600 /home/user_name/userprograms/LapServer/.env
 ```
 
 Both `app.py` and `terminal_server.py` read configuration directly from `.env`.
@@ -73,6 +73,7 @@ The API uses `shlex.split` and `subprocess.run(..., shell=False)`. It does not p
 This implementation deliberately removes command profiles, so the terminal API is now a generic command executor with a deny-list. This is more convenient but materially less restrictive than the previous profile allowlist.
 
 The server currently:
+
 - Requires a bearer token.
 - Rejects common privilege escalation, deletion, permission changes, host-control and shell executable names.
 - Rejects shell composition and redirection characters.
@@ -85,6 +86,7 @@ The server currently:
 **A deny-list is not a complete security boundary.** It cannot reliably make arbitrary command execution safe. Other executables can perform destructive or privileged operations, and command-specific options may provide alternate paths around a deny-list. `shell=False` prevents shell metacharacters from being interpreted by a shell; it does not make the executable or its arguments harmless.
 
 Required deployment precautions:
+
 1. Run the Terminal API as a dedicated, unprivileged OS account. Never run it as root.
 2. Bind it to `127.0.0.1` or a private interface. Do not expose it directly to the public internet.
 3. Keep the bearer token secret and use a firewall or authenticated reverse proxy if remote access is required.
@@ -97,6 +99,7 @@ For a multi-user or internet-facing system, use an explicit executable/argument 
 ## Timeout configuration
 
 Defaults:
+
 - Terminal API command timeout: 120 seconds.
 - Maximum accepted timeout: 300 seconds.
 - Streamlit HTTP wait: 130 seconds.
@@ -112,13 +115,13 @@ The Streamlit request currently waits 130 seconds. If you increase the API's def
 
 ## systemd service files
 
-The provided unit files (`terminal-server.service` and `streamlit-dashboard.service`) run as your existing user (`User=muruga`), use `/home/muruga/userprograms/LapServer/virtual/bin/...`, and read `.env` from the project directory.
+The provided unit files (`terminal-server.service` and `streamlit-dashboard.service`) run as your existing user (`User=user_name`), use `/home/user_name/userprograms/LapServer/virtual/bin/...`, and read `.env` from the project directory.
 
 Install, enable, and start both services on the host:
 
 ```bash
-sudo cp /home/muruga/userprograms/LapServer/terminal-server.service /etc/systemd/system/
-sudo cp /home/muruga/userprograms/LapServer/streamlit-dashboard.service /etc/systemd/system/
+sudo cp /home/user_name/userprograms/LapServer/terminal-server.service /etc/systemd/system/
+sudo cp /home/user_name/userprograms/LapServer/streamlit-dashboard.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now terminal-server.service streamlit-dashboard.service
 ```
@@ -130,7 +133,7 @@ sudo systemctl status terminal-server.service streamlit-dashboard.service
 journalctl -u terminal-server.service -n 50
 ```
 
-> **Note:** `terminal-server.service` includes `ProtectSystem=strict` and `NoNewPrivileges=true`. If commands like `distrobox` fail under systemd because they need write access outside `/home/muruga/userprograms/LapServer`, check `journalctl -u terminal-server.service -n 50` and adjust those hardening lines.
+> **Note:** `terminal-server.service` includes `ProtectSystem=strict` and `NoNewPrivileges=true`. If commands like `distrobox` fail under systemd because they need write access outside `/home/user_name/userprograms/LapServer`, check `journalctl -u terminal-server.service -n 50` and adjust those hardening lines.
 
 ## Files and persistence
 

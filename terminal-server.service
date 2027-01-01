@@ -4,15 +4,15 @@ After=network.target
 
 [Service]
 Type=simple
-User=muruga
-WorkingDirectory=/home/muruga/userprograms/LapServer
-EnvironmentFile=-/home/muruga/userprograms/LapServer/.env
-ExecStart=/home/muruga/userprograms/LapServer/virtual/bin/uvicorn terminal_server:app --host 127.0.0.1 --port 8765
+User=user_name
+WorkingDirectory=/home/user_name/userprograms/LapServer
+EnvironmentFile=-/home/user_name/userprograms/LapServer/.env
+ExecStart=/home/user_name/userprograms/LapServer/virtual/bin/uvicorn terminal_server:app --host 127.0.0.1 --port 8765
 Restart=on-failure
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
-ReadWritePaths=/home/muruga/userprograms/LapServer
+ReadWritePaths=/home/user_name/userprograms/LapServer
 RestrictSUIDSGID=true
 LockPersonality=true
 
