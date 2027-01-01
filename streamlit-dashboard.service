@@ -4,15 +4,15 @@ After=network.target terminal-server.service
 
 [Service]
 Type=simple
-User=user_name
-WorkingDirectory=/home/user_name/userprograms/LapServer
-EnvironmentFile=-/home/user_name/userprograms/LapServer/.env
-ExecStart=/home/user_name/userprograms/LapServer/virtual/bin/streamlit run app.py --server.address 127.0.0.1 --server.port 8501
+User=__USER__
+WorkingDirectory=__APP_DIR__
+EnvironmentFile=-__APP_DIR__/.env
+ExecStart=__APP_DIR__/virtual/bin/streamlit run app.py --server.address 127.0.0.1 --server.port 8501
 Restart=on-failure
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
-ReadWritePaths=/home/user_name/userprograms/LapServer
+ReadWritePaths=__APP_DIR__
 
 [Install]
 WantedBy=multi-user.target

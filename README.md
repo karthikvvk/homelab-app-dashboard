@@ -27,11 +27,11 @@ python3 -c 'import secrets; print(secrets.token_urlsafe(40))'
 Set the same token in a `.env` file beside `app.py` (ignored by git):
 
 ```bash
-cat > /home/user_name/userprograms/LapServer/.env <<'EOF'
+cat > ./.env <<'EOF'
 TERMINAL_API_TOKEN=paste-a-long-random-token-here
 TERMINAL_API_URL=http://127.0.0.1:8765
 EOF
-chmod 600 /home/user_name/userprograms/LapServer/.env
+chmod 600 ./.env
 ```
 
 Both `app.py` and `terminal_server.py` read configuration directly from `.env`.
@@ -115,13 +115,13 @@ The Streamlit request currently waits 130 seconds. If you increase the API's def
 
 ## systemd service files
 
-The provided unit files (`terminal-server.service` and `streamlit-dashboard.service`) run as your existing user (`User=user_name`), use `/home/user_name/userprograms/LapServer/virtual/bin/...`, and read `.env` from the project directory.
+systemd requires absolute paths in unit files, so `./terminal-server.service` and `./streamlit-dashboard.service` use `__APP_DIR__` and `__USER__` placeholders.
 
-Install, enable, and start both services on the host:
+Run these commands from inside the repository root (`./`) to populate them dynamically with your current `$PWD` and `$USER`, then enable and start both services:
 
 ```bash
-sudo cp /home/user_name/userprograms/LapServer/terminal-server.service /etc/systemd/system/
-sudo cp /home/user_name/userprograms/LapServer/streamlit-dashboard.service /etc/systemd/system/
+sed -e "s|__APP_DIR__|$PWD|g" -e "s|__USER__|$USER|g" ./terminal-server.service | sudo tee /etc/systemd/system/terminal-server.service > /dev/null
+sed -e "s|__APP_DIR__|$PWD|g" -e "s|__USER__|$USER|g" ./streamlit-dashboard.service | sudo tee /etc/systemd/system/streamlit-dashboard.service > /dev/null
 sudo systemctl daemon-reload
 sudo systemctl enable --now terminal-server.service streamlit-dashboard.service
 ```
@@ -133,7 +133,7 @@ sudo systemctl status terminal-server.service streamlit-dashboard.service
 journalctl -u terminal-server.service -n 50
 ```
 
-> **Note:** `terminal-server.service` includes `ProtectSystem=strict` and `NoNewPrivileges=true`. If commands like `distrobox` fail under systemd because they need write access outside `/home/user_name/userprograms/LapServer`, check `journalctl -u terminal-server.service -n 50` and adjust those hardening lines.
+> **Note:** `./terminal-server.service` includes `ProtectSystem=strict` and `NoNewPrivileges=true`. If commands like `distrobox` fail under systemd because they need write access outside `./`, check `journalctl -u terminal-server.service -n 50` and adjust those hardening lines.
 
 ## Files and persistence
 
