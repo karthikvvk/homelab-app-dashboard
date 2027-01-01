@@ -1,12 +1,14 @@
 import base64
 import json
 import os
+import time
 import uuid
 from pathlib import Path
 from urllib.parse import urlparse
 
 import requests
 import streamlit as st
+import streamlit.components.v1 as components
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_FILE = BASE_DIR / "apps.json"
@@ -223,42 +225,67 @@ def normalize_url(value):
     return value
 
 
-def run_terminal_command(command):
+def check_url_health(target_url, min_wait=5, max_wait=10):
+    time.sleep(min_wait)
+    deadline = time.monotonic() + max(0, max_wait - min_wait)
+    while True:
+        try:
+            response = requests.get(target_url, timeout=1.5)
+            if response.status_code < 500:
+                return True
+        except requests.RequestException:
+            pass
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(1)
+
+
+def open_url_in_browser(target_url):
+    components.html(
+        f"<script>window.open({json.dumps(target_url)}, '_blank', 'noopener');</script>",
+        height=0,
+    )
+
+
+def run_terminal_command(command, force_ui=False, target_url=""):
     env_values = load_env_values()
     api_url = env_values.get("TERMINAL_API_URL", "http://127.0.0.1:8765").rstrip("/")
     api_token = env_values.get("TERMINAL_API_TOKEN", "").strip()
     if not api_token:
         st.error("Terminal API token is not configured. Set TERMINAL_API_TOKEN in .env.")
-        return
+        return False
     try:
         response = requests.post(
             f"{api_url}/v1/execute",
             headers={"Authorization": f"Bearer {api_token}"},
             json={"command": command},
-            timeout=130,
+            timeout=10,
         )
         try:
             payload = response.json()
         except ValueError:
             payload = {"detail": response.text}
-        if response.ok and payload.get("returncode", 1) == 0:
-            st.success("Command completed successfully.")
-            if payload.get("stdout"):
-                st.code(payload["stdout"])
-            if payload.get("stderr"):
-                st.warning(payload["stderr"])
-        elif response.ok:
-            st.error(f"Command exited with code {payload.get('returncode')}.")
-            if payload.get("stdout"):
-                st.code(payload["stdout"])
-            if payload.get("stderr"):
-                st.code(payload["stderr"])
+        if response.ok:
+            if force_ui and target_url:
+                with st.spinner(f"Waiting for {target_url}…"):
+                    healthy = check_url_health(target_url, min_wait=5, max_wait=10)
+                if healthy:
+                    open_url_in_browser(target_url)
+                    st.toast(f"Opening {target_url}…")
+                else:
+                    st.warning(f"Command started, but {target_url} did not respond within 10s.")
+                return True
+            st.toast("Command started.")
+            return False
         else:
             st.error(payload.get("detail", "Terminal API rejected the command."))
+            return False
     except requests.Timeout:
         st.error("The terminal request timed out.")
+        return False
     except requests.RequestException as exc:
         st.error(f"Cannot reach terminal server: {exc}")
+        return False
 
 
 apps = load_apps()
@@ -303,16 +330,19 @@ def add_app_dialog():
             "Force UI",
             value=False,
             key="add_app_force_ui",
-            help="When ON, opens the app UI in a browser tab using Python's webbrowser module instead of chaining commands with '&&'.",
+            help="When ON, waits 5–10s after starting the command, checks the Target URL health once, and opens it in a new browser tab.",
         )
+        if force_ui:
+            url = st.text_input("Target URL", placeholder="http://127.0.0.1:5020/", key="add_app_url")
     if st.button("Save app", key="save_app_button", type="primary", use_container_width=True):
         try:
             name = name.strip()
-            normalized_url = normalize_url(url) if mode in ("URL", "Both") else ""
+            needs_url = mode in ("URL", "Both") or (mode == "Terminal" and force_ui)
+            normalized_url = normalize_url(url) if needs_url else ""
             if not name:
                 raise ValueError("App name is required.")
-            if mode in ("URL", "Both") and not normalized_url:
-                raise ValueError("Enter a valid App URL.")
+            if needs_url and not normalized_url:
+                raise ValueError("Enter a valid Target URL." if mode == "Terminal" else "Enter a valid App URL.")
             if mode in ("Terminal", "Both") and not command.strip():
                 raise ValueError("Enter a command.")
             current = load_apps()
@@ -378,16 +408,24 @@ def edit_app_dialog(item):
             "Force UI",
             value=bool(item.get("force_ui", False)),
             key=f"edit_force_ui_{app_id}",
-            help="When ON, opens the app UI in a browser tab using Python's webbrowser module instead of chaining commands with '&&'.",
+            help="When ON, waits 5–10s after starting the command, checks the Target URL health once, and opens it in a new browser tab.",
         )
+        if force_ui:
+            url = st.text_input(
+                "Target URL",
+                value=item.get("url", ""),
+                placeholder="http://127.0.0.1:5020/",
+                key=f"edit_url_{app_id}",
+            )
     if st.button("Save changes", key=f"save_edit_{app_id}", type="primary", use_container_width=True):
         try:
             name = name.strip()
-            normalized_url = normalize_url(url) if mode in ("URL", "Both") else ""
+            needs_url = mode in ("URL", "Both") or (mode == "Terminal" and force_ui)
+            normalized_url = normalize_url(url) if needs_url else ""
             if not name:
                 raise ValueError("App name is required.")
-            if mode in ("URL", "Both") and not normalized_url:
-                raise ValueError("Enter a valid App URL.")
+            if needs_url and not normalized_url:
+                raise ValueError("Enter a valid Target URL." if mode == "Terminal" else "Enter a valid App URL.")
             if mode in ("Terminal", "Both") and not command.strip():
                 raise ValueError("Enter a command.")
             current = load_apps()
@@ -497,13 +535,20 @@ else:
                     else:
                         st.button("MISSING URL", key=f"missing-{app_id}", use_container_width=True, disabled=True)
                 elif mode == "terminal":
+                    force_ui = bool(item.get("force_ui", False))
                     if command and st.button(
                         "RUN COMMAND",
                         key=f"terminal-{app_id}",
                         use_container_width=True,
                         type="secondary",
                     ):
-                        run_terminal_command(command)
+                        show_open_link = run_terminal_command(
+                            command,
+                            force_ui=force_ui,
+                            target_url=url,
+                        )
+                        if show_open_link and url:
+                            st.link_button("OPEN UI", url, use_container_width=True)
                 elif mode == "both":
                     terminal_col, url_col = st.columns(2, gap="small")
                     with terminal_col:

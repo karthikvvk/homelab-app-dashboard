@@ -188,13 +188,13 @@ def _build_exec_path() -> str:
 
 def execute(argv: list[str], timeout: int):
     try:
-        result = subprocess.run(
+        proc = subprocess.Popen(
             argv,
             shell=False,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
             close_fds=True,
             env={
                 "PATH": _build_exec_path(),
@@ -203,12 +203,10 @@ def execute(argv: list[str], timeout: int):
             },
         )
         return {
-            "returncode": result.returncode,
-            "stdout": result.stdout[-20000:],
-            "stderr": result.stderr[-20000:],
+            "returncode": 0,
+            "pid": proc.pid,
+            "started": True,
         }
-    except subprocess.TimeoutExpired:
-        raise HTTPException(408, f"Command exceeded its {timeout}-second timeout")
     except FileNotFoundError:
         raise HTTPException(404, "Executable was not found on the terminal server PATH")
     except OSError as exc:
