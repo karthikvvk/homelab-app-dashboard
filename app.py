@@ -155,7 +155,8 @@ div.stLinkButton>a:hover * {
   color:var(--accent-dark)!important;
 }
 
-/* Trash / remove button */
+/* Edit & Trash icon buttons */
+[class*="st-key-edit-"] button,
 [class*="st-key-remove-"] button {
   min-height:34px!important;
   height:34px!important;
@@ -166,13 +167,16 @@ div.stLinkButton>a:hover * {
   background:transparent!important;
   color:#a77d68!important;
 }
+[class*="st-key-edit-"] button *,
 [class*="st-key-remove-"] button * { color:#a77d68!important; }
+[class*="st-key-edit-"] button:hover,
 [class*="st-key-remove-"] button:hover {
   background:#fde9e2!important;
   color:var(--accent-dark)!important;
   transform:none!important;
   box-shadow:none!important;
 }
+[class*="st-key-edit-"] button:hover *,
 [class*="st-key-remove-"] button:hover * { color:var(--accent-dark)!important; }
 
 div[data-testid="stTextInput"] input,div[data-testid="stTextArea"] textarea {
@@ -321,6 +325,80 @@ def add_app_dialog():
             st.error(str(exc))
 
 
+@st.dialog("Edit app")
+def edit_app_dialog(item):
+    app_id = item.get("id", "")
+    current_mode = item.get("mode", "url").lower()
+    mode_options = ["URL", "Terminal", "Both"]
+    default_index = {"url": 0, "terminal": 1, "both": 2}.get(current_mode, 0)
+
+    name = st.text_input(
+        "App name",
+        value=item.get("name", ""),
+        placeholder="e.g. Portainer or MarkItDown",
+        key=f"edit_name_{app_id}",
+    )
+    mode = st.radio(
+        "Launch method",
+        mode_options,
+        index=default_index,
+        horizontal=True,
+        key=f"edit_mode_{app_id}",
+    )
+    url = ""
+    command = ""
+    if mode in ("URL", "Both"):
+        url = st.text_input(
+            "App URL",
+            value=item.get("url", ""),
+            placeholder="http://192.168.1.10:9000",
+            key=f"edit_url_{app_id}",
+        )
+    if mode in ("Terminal", "Both"):
+        command = st.text_area(
+            "Command",
+            value=item.get("command", ""),
+            placeholder="docker start my-container",
+            height=100,
+            help="Enter the complete command. The Terminal API applies its server-side security checks.",
+            key=f"edit_command_{app_id}",
+        )
+    if st.button("Save changes", key=f"save_edit_{app_id}", type="primary", use_container_width=True):
+        try:
+            name = name.strip()
+            normalized_url = normalize_url(url) if mode in ("URL", "Both") else ""
+            if not name:
+                raise ValueError("App name is required.")
+            if mode in ("URL", "Both") and not normalized_url:
+                raise ValueError("Enter a valid App URL.")
+            if mode in ("Terminal", "Both") and not command.strip():
+                raise ValueError("Enter a command.")
+            current = load_apps()
+            if any(
+                x.get("id") != app_id and x.get("name", "").casefold() == name.casefold()
+                for x in current
+            ):
+                raise ValueError("An app with that name already exists.")
+            updated = []
+            for x in current:
+                if x.get("id") == app_id:
+                    updated.append({
+                        "id": app_id,
+                        "name": name,
+                        "mode": mode.lower(),
+                        "url": normalized_url,
+                        "command": command.strip(),
+                    })
+                else:
+                    updated.append(x)
+            save_apps(updated)
+            for k in (f"edit_name_{app_id}", f"edit_mode_{app_id}", f"edit_url_{app_id}", f"edit_command_{app_id}"):
+                st.session_state.pop(k, None)
+            st.rerun()
+        except ValueError as exc:
+            st.error(str(exc))
+
+
 @st.dialog("Remove application?")
 def confirm_remove_dialog(app_id, app_name):
     st.write(f"Remove **{app_name}** from this dashboard?")
@@ -357,12 +435,21 @@ else:
 
         with columns[index % 3]:
             with st.container(border=True, key=f"card-{app_id}"):
-                top_icon, top_trash = st.columns([5, 1], vertical_alignment="center")
+                top_icon, top_edit, top_trash = st.columns([4, 1, 1], vertical_alignment="center")
                 with top_icon:
                     st.markdown(
                         f'<div class="app-icon">{app_name[:1].upper()}</div>',
                         unsafe_allow_html=True,
                     )
+                with top_edit:
+                    if st.button(
+                        " ",
+                        key=f"edit-{app_id}",
+                        icon=":material/edit:",
+                        help="Edit app",
+                        type="secondary",
+                    ):
+                        edit_app_dialog(item)
                 with top_trash:
                     if st.button(
                         " ",

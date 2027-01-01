@@ -166,6 +166,20 @@ def validate_command(command: str) -> list[str]:
     return argv
 
 
+def _build_exec_path() -> str:
+    parts = []
+    venv_bin = BASE_DIR / "virtual" / "bin"
+    if venv_bin.is_dir():
+        parts.append(str(venv_bin))
+    current_path = os.environ.get("PATH", "")
+    if current_path:
+        parts.append(current_path)
+    default_path = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    if default_path not in parts:
+        parts.append(default_path)
+    return ":".join(parts)
+
+
 def execute(argv: list[str], timeout: int):
     try:
         result = subprocess.run(
@@ -177,7 +191,7 @@ def execute(argv: list[str], timeout: int):
             check=False,
             close_fds=True,
             env={
-                "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                "PATH": _build_exec_path(),
                 "LANG": "C.UTF-8",
                 "HOME": os.environ.get("HOME", "/tmp"),
             },
