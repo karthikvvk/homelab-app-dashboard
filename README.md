@@ -1,0 +1,114 @@
+# Server Dashboard — Streamlit + Generic Restricted Terminal API
+
+## Architecture
+
+- `app.py`: Streamlit dashboard. Saves application cards in `apps.json`.
+- `terminal_server.py`: separate FastAPI service. Accepts a complete command string and executes it as an argument vector.
+- `apps.json`: dashboard application entries.
+- `server.png`: optional browser-tab icon. Put it beside `app.py`.
+- No `command_profiles.json` is used.
+
+The dashboard supports URL, Terminal, or Both launch modes. It only renders the launch buttons configured for each card.
+
+## Install
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Generate a token:
+
+```bash
+python3 -c 'import secrets; print(secrets.token_urlsafe(40))'
+```
+
+Set the same token in both services. Example:
+
+```bash
+export TERMINAL_API_TOKEN='paste-a-long-random-token-here'
+export TERMINAL_API_URL='http://127.0.0.1:8765'
+```
+
+Start the Terminal API:
+
+```bash
+uvicorn terminal_server:app --host 127.0.0.1 --port 8765
+```
+
+Start Streamlit in another terminal with the same environment variables:
+
+```bash
+streamlit run app.py --server.address 127.0.0.1 --server.port 8501
+```
+
+## Add an application
+
+Click **Add app** and select:
+
+- **URL**: saves a web address and displays one `LAUNCH APP` button.
+- **Terminal**: saves a command and displays one `RUN COMMAND` button.
+- **Both**: saves both and displays Terminal and URL buttons.
+
+Commands are stored as text in `apps.json`. There is no per-command registration or profile file. When clicked, the dashboard sends the command string to `POST /v1/execute`.
+
+Examples of command strings you may configure, subject to the server's security checks and the operating-system permissions of the service account:
+
+```text
+docker start container_name
+docker stop container_name
+docker ps
+```
+
+The API uses `shlex.split` and `subprocess.run(..., shell=False)`. It does not pass the command through Bash or another shell. Shell operators such as `;`, `&&`, pipes, redirects, command substitution and newlines are rejected.
+
+## Security model — read carefully
+
+This implementation deliberately removes command profiles, so the terminal API is now a generic command executor with a deny-list. This is more convenient but materially less restrictive than the previous profile allowlist.
+
+The server currently:
+- Requires a bearer token.
+- Rejects common privilege escalation, deletion, permission changes, host-control and shell executable names.
+- Rejects shell composition and redirection characters.
+- Rejects selected dangerous Docker/Podman privilege flags.
+- Uses `shell=False`.
+- Enforces a default timeout of 120 seconds, configurable with `TERMINAL_COMMAND_TIMEOUT`.
+- Caps per-request timeout using `TERMINAL_MAX_TIMEOUT` (default 300 seconds).
+- Captures and returns bounded stdout/stderr output.
+
+**A deny-list is not a complete security boundary.** It cannot reliably make arbitrary command execution safe. Other executables can perform destructive or privileged operations, and command-specific options may provide alternate paths around a deny-list. `shell=False` prevents shell metacharacters from being interpreted by a shell; it does not make the executable or its arguments harmless.
+
+Required deployment precautions:
+1. Run the Terminal API as a dedicated, unprivileged OS account. Never run it as root.
+2. Bind it to `127.0.0.1` or a private interface. Do not expose it directly to the public internet.
+3. Keep the bearer token secret and use a firewall or authenticated reverse proxy if remote access is required.
+4. Docker socket access or membership in the `docker` group can effectively grant root-equivalent host control. Treat it as a major privilege grant. Consider rootless Docker or a narrowly scoped Docker socket proxy.
+5. Restrict the service account's filesystem access and permissions independently of this API.
+6. Review the deny rules for the actual commands and host environment. Do not assume the regex list blocks every dangerous operation.
+
+For a multi-user or internet-facing system, use an explicit executable/argument allowlist or isolated job runner rather than a generic command endpoint.
+
+## Timeout configuration
+
+Defaults:
+- Terminal API command timeout: 120 seconds.
+- Maximum accepted timeout: 300 seconds.
+- Streamlit HTTP wait: 130 seconds.
+
+Set these before starting the terminal service if needed:
+
+```bash
+export TERMINAL_COMMAND_TIMEOUT=120
+export TERMINAL_MAX_TIMEOUT=300
+```
+
+The Streamlit request currently waits 130 seconds. If you increase the API's default command timeout above 120 seconds, also increase the `timeout=130` value in `app.py`.
+
+## systemd service files
+
+Update the `User`, `Group`, `WorkingDirectory`, virtualenv path and environment-file paths before installing the provided service units. Keep the Terminal API bound to loopback.
+
+## Files and persistence
+
+`apps.json` is stored in the same directory as `app.py`. It is created automatically when an app is first saved. Back it up if you want to preserve dashboard entries.

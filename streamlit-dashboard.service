@@ -1,0 +1,20 @@
+[Unit]
+Description=Server Dashboard
+After=network.target terminal-server.service
+
+[Service]
+Type=simple
+User=serverdash
+Group=serverdash
+WorkingDirectory=/opt/server-dashboard
+EnvironmentFile=/etc/server-dashboard/dashboard.env
+ExecStart=/opt/server-dashboard/.venv/bin/streamlit run app.py --server.address 127.0.0.1 --server.port 8501
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/server-dashboard
+
+[Install]
+WantedBy=multi-user.target

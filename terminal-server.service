@@ -1,0 +1,22 @@
+[Unit]
+Description=Restricted Terminal API
+After=network.target
+
+[Service]
+Type=simple
+User=serverdash
+Group=serverdash
+WorkingDirectory=/opt/server-dashboard
+EnvironmentFile=/etc/server-dashboard/terminal.env
+ExecStart=/opt/server-dashboard/.venv/bin/uvicorn terminal_server:app --host 127.0.0.1 --port 8765
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/server-dashboard
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target
