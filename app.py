@@ -11,8 +11,31 @@ import streamlit as st
 BASE_DIR = Path(__file__).resolve().parent
 DATA_FILE = BASE_DIR / "apps.json"
 TITLE_IMAGE = BASE_DIR / "server.png"
-API_URL = os.getenv("TERMINAL_API_URL", "http://127.0.0.1:8765").rstrip("/")
-API_TOKEN = os.getenv("TERMINAL_API_TOKEN", "")
+ENV_FILE = BASE_DIR / ".env"
+
+
+def load_env_file(path=ENV_FILE):
+    if not path.is_file():
+        return
+    try:
+        for raw_line in path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            if line.startswith("export "):
+                line = line[len("export "):].strip()
+            key, value = line.split("=", 1)
+            key = key.strip()
+            value = value.strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+                value = value[1:-1]
+            if key and not os.environ.get(key):
+                os.environ[key] = value
+    except OSError:
+        pass
+
+
+load_env_file()
 
 st.set_page_config(
     page_title="Server Dashboard",
@@ -118,13 +141,16 @@ def normalize_url(value):
 
 
 def run_terminal_command(command):
-    if not API_TOKEN:
-        st.error("Terminal API token is not configured. Set TERMINAL_API_TOKEN.")
+    load_env_file()
+    api_url = os.getenv("TERMINAL_API_URL", "http://127.0.0.1:8765").rstrip("/")
+    api_token = os.getenv("TERMINAL_API_TOKEN", "").strip()
+    if not api_token:
+        st.error("Terminal API token is not configured. Set TERMINAL_API_TOKEN in the environment or .env file.")
         return
     try:
         response = requests.post(
-            f"{API_URL}/v1/execute",
-            headers={"Authorization": f"Bearer {API_TOKEN}"},
+            f"{api_url}/v1/execute",
+            headers={"Authorization": f"Bearer {api_token}"},
             json={"command": command},
             timeout=130,
         )

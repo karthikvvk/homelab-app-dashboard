@@ -24,7 +24,16 @@ Generate a token:
 python3 -c 'import secrets; print(secrets.token_urlsafe(40))'
 ```
 
-Set the same token in both services. Example:
+Set the same token for both services. The recommended local option is a `.env` file beside `app.py` (ignored by git):
+
+```bash
+TERMINAL_API_TOKEN=paste-a-long-random-token-here
+TERMINAL_API_URL=http://127.0.0.1:8765
+```
+
+Both `app.py` and `terminal_server.py` load `.env` automatically. Environment variables exported in your shell or via systemd `EnvironmentFile` take precedence over `.env`.
+
+Alternatively, you can export the variables in each shell before starting the services:
 
 ```bash
 export TERMINAL_API_TOKEN='paste-a-long-random-token-here'
