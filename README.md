@@ -24,21 +24,17 @@ Generate a token:
 python3 -c 'import secrets; print(secrets.token_urlsafe(40))'
 ```
 
-Set the same token for both services. The recommended local option is a `.env` file beside `app.py` (ignored by git):
+Set the same token in a `.env` file beside `app.py` (ignored by git):
 
 ```bash
+cat > /home/muruga/userprograms/LapServer/.env <<'EOF'
 TERMINAL_API_TOKEN=paste-a-long-random-token-here
 TERMINAL_API_URL=http://127.0.0.1:8765
+EOF
+chmod 600 /home/muruga/userprograms/LapServer/.env
 ```
 
-Both `app.py` and `terminal_server.py` load `.env` automatically. Environment variables exported in your shell or via systemd `EnvironmentFile` take precedence over `.env`.
-
-Alternatively, you can export the variables in each shell before starting the services:
-
-```bash
-export TERMINAL_API_TOKEN='paste-a-long-random-token-here'
-export TERMINAL_API_URL='http://127.0.0.1:8765'
-```
+Both `app.py` and `terminal_server.py` read configuration directly from `.env`.
 
 Start the Terminal API:
 
@@ -116,7 +112,25 @@ The Streamlit request currently waits 130 seconds. If you increase the API's def
 
 ## systemd service files
 
-Update the `User`, `Group`, `WorkingDirectory`, virtualenv path and environment-file paths before installing the provided service units. Keep the Terminal API bound to loopback.
+The provided unit files (`terminal-server.service` and `streamlit-dashboard.service`) run as your existing user (`User=muruga`), use `/home/muruga/userprograms/LapServer/virtual/bin/...`, and read `.env` from the project directory.
+
+Install, enable, and start both services on the host:
+
+```bash
+sudo cp /home/muruga/userprograms/LapServer/terminal-server.service /etc/systemd/system/
+sudo cp /home/muruga/userprograms/LapServer/streamlit-dashboard.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now terminal-server.service streamlit-dashboard.service
+```
+
+Check status and logs:
+
+```bash
+sudo systemctl status terminal-server.service streamlit-dashboard.service
+journalctl -u terminal-server.service -n 50
+```
+
+> **Note:** `terminal-server.service` includes `ProtectSystem=strict` and `NoNewPrivileges=true`. If commands like `distrobox` fail under systemd because they need write access outside `/home/muruga/userprograms/LapServer`, check `journalctl -u terminal-server.service -n 50` and adjust those hardening lines.
 
 ## Files and persistence
 

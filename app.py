@@ -14,9 +14,10 @@ TITLE_IMAGE = BASE_DIR / "server.png"
 ENV_FILE = BASE_DIR / ".env"
 
 
-def load_env_file(path=ENV_FILE):
+def load_env_values(path=ENV_FILE):
+    values = {}
     if not path.is_file():
-        return
+        return values
     try:
         for raw_line in path.read_text(encoding="utf-8").splitlines():
             line = raw_line.strip()
@@ -29,13 +30,11 @@ def load_env_file(path=ENV_FILE):
             value = value.strip()
             if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
                 value = value[1:-1]
-            if key and not os.environ.get(key):
-                os.environ[key] = value
+            if key:
+                values[key] = value
     except OSError:
         pass
-
-
-load_env_file()
+    return values
 
 st.set_page_config(
     page_title="Server Dashboard",
@@ -221,11 +220,11 @@ def normalize_url(value):
 
 
 def run_terminal_command(command):
-    load_env_file()
-    api_url = os.getenv("TERMINAL_API_URL", "http://127.0.0.1:8765").rstrip("/")
-    api_token = os.getenv("TERMINAL_API_TOKEN", "").strip()
+    env_values = load_env_values()
+    api_url = env_values.get("TERMINAL_API_URL", "http://127.0.0.1:8765").rstrip("/")
+    api_token = env_values.get("TERMINAL_API_TOKEN", "").strip()
     if not api_token:
-        st.error("Terminal API token is not configured. Set TERMINAL_API_TOKEN in the environment or .env file.")
+        st.error("Terminal API token is not configured. Set TERMINAL_API_TOKEN in .env.")
         return
     try:
         response = requests.post(

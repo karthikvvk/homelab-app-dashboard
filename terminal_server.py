@@ -25,9 +25,10 @@ BASE_DIR = Path(__file__).resolve().parent
 ENV_FILE = BASE_DIR / ".env"
 
 
-def load_env_file(path: Path = ENV_FILE):
+def load_env_values(path: Path = ENV_FILE) -> dict[str, str]:
+    values: dict[str, str] = {}
     if not path.is_file():
-        return
+        return values
     try:
         for raw_line in path.read_text(encoding="utf-8").splitlines():
             line = raw_line.strip()
@@ -40,16 +41,17 @@ def load_env_file(path: Path = ENV_FILE):
             value = value.strip()
             if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
                 value = value[1:-1]
-            if key and not os.environ.get(key):
-                os.environ[key] = value
+            if key:
+                values[key] = value
     except OSError:
         pass
+    return values
 
 
-load_env_file()
+ENV_VALUES = load_env_values()
 
-DEFAULT_TIMEOUT = int(os.environ.get("TERMINAL_COMMAND_TIMEOUT", "120"))
-MAX_TIMEOUT = int(os.environ.get("TERMINAL_MAX_TIMEOUT", "300"))
+DEFAULT_TIMEOUT = int(ENV_VALUES.get("TERMINAL_COMMAND_TIMEOUT", "120"))
+MAX_TIMEOUT = int(ENV_VALUES.get("TERMINAL_MAX_TIMEOUT", "300"))
 MAX_COMMAND_LENGTH = 4096
 
 app = FastAPI(title="Restricted Terminal API", docs_url=None, redoc_url=None)
@@ -108,10 +110,9 @@ class ExecuteRequest(BaseModel):
 
 
 def authorize(authorization: Optional[str]):
-    load_env_file()
-    token = os.environ.get("TERMINAL_API_TOKEN", "").strip()
+    token = load_env_values().get("TERMINAL_API_TOKEN", "").strip()
     if not token:
-        raise HTTPException(503, "TERMINAL_API_TOKEN is not configured")
+        raise HTTPException(503, "TERMINAL_API_TOKEN is not configured in .env")
     supplied = (authorization or "").removeprefix("Bearer ").strip()
     if not secrets.compare_digest(supplied, token):
         raise HTTPException(401, "Unauthorized")

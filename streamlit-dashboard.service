@@ -4,17 +4,15 @@ After=network.target terminal-server.service
 
 [Service]
 Type=simple
-User=serverdash
-Group=serverdash
-WorkingDirectory=/opt/server-dashboard
-EnvironmentFile=/etc/server-dashboard/dashboard.env
-ExecStart=/opt/server-dashboard/.venv/bin/streamlit run app.py --server.address 127.0.0.1 --server.port 8501
+User=muruga
+WorkingDirectory=/home/muruga/userprograms/LapServer
+EnvironmentFile=-/home/muruga/userprograms/LapServer/.env
+ExecStart=/home/muruga/userprograms/LapServer/virtual/bin/streamlit run app.py --server.address 127.0.0.1 --server.port 8501
 Restart=on-failure
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
-ProtectHome=true
-ReadWritePaths=/opt/server-dashboard
+ReadWritePaths=/home/muruga/userprograms/LapServer
 
 [Install]
 WantedBy=multi-user.target
