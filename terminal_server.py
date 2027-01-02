@@ -16,8 +16,10 @@ import secrets
 import shlex
 import signal
 import subprocess
+import sys
 import threading
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 
@@ -26,6 +28,70 @@ from pydantic import BaseModel, Field
 
 BASE_DIR = Path(__file__).resolve().parent
 ENV_FILE = BASE_DIR / ".env"
+REQUIREMENTS_FILE = BASE_DIR / "requirements.txt"
+EXPLICIT_REQUIREMENTS_FILE = BASE_DIR / "explicit_requirements.txt"
+_IGNORED_PACKAGES = {"pip", "setuptools", "wheel"}
+
+
+def _normalize_pkg_name(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _load_base_requirement_names(path: Path = REQUIREMENTS_FILE) -> set[str]:
+    names: set[str] = set()
+    if not path.is_file():
+        return names
+    try:
+        for raw_line in path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.split("#", 1)[0].strip()
+            if not line or line.startswith("-"):
+                continue
+            pkg = re.split(r"[<>=!~;\[\s]", line, maxsplit=1)[0].strip()
+            if pkg:
+                names.add(_normalize_pkg_name(pkg))
+    except OSError:
+        pass
+    return names
+
+
+def sync_explicit_requirements(output_path: Path = EXPLICIT_REQUIREMENTS_FILE) -> None:
+    """Sync explicit_requirements.txt from `pip list --format=freeze` on startup."""
+    venv_python = BASE_DIR / "virtual" / "bin" / "python"
+    python_exe = str(venv_python) if venv_python.is_file() else sys.executable
+    try:
+        result = subprocess.run(
+            [python_exe, "-m", "pip", "list", "--format=freeze"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        if result.returncode != 0:
+            return
+    except (OSError, subprocess.SubprocessError):
+        return
+
+    base_names = _load_base_requirement_names() | _IGNORED_PACKAGES
+    extras: list[str] = []
+    for raw_line in result.stdout.splitlines():
+        line = raw_line.strip()
+        if not line or "==" not in line:
+            continue
+        name = line.split("==", 1)[0].strip()
+        if _normalize_pkg_name(name) in base_names:
+            continue
+        extras.append(line)
+
+    extras.sort(key=lambda item: item.lower())
+    header = [
+        "# Auto-synced on terminal_server.py startup via `pip list --format=freeze`.",
+        "# Preserves extra packages outside requirements.txt when rebuilding virtual/.",
+        "",
+    ]
+    try:
+        output_path.write_text("\n".join(header + extras) + "\n", encoding="utf-8")
+    except OSError:
+        pass
 
 
 def load_env_values(path: Path = ENV_FILE) -> dict[str, str]:
@@ -61,7 +127,13 @@ MAX_COMMAND_LENGTH = 4096
 _PROCESS_LOCK = threading.Lock()
 _ACTIVE_PROCESSES: dict[int, tuple[subprocess.Popen, threading.Timer]] = {}
 
-app = FastAPI(title="Restricted Terminal API", docs_url=None, redoc_url=None)
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    sync_explicit_requirements()
+    yield
+
+
+app = FastAPI(title="Restricted Terminal API", docs_url=None, redoc_url=None, lifespan=lifespan)
 
 
 # Defense-in-depth deny rules. These reject common privilege, deletion,

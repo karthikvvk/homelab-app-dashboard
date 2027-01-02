@@ -13,10 +13,29 @@ The dashboard supports URL, Terminal, or Both launch modes. It only renders the 
 ## Install
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
+python3 -m venv virtual
+source virtual/bin/activate
 pip install -r requirements.txt
+pip install -r explicit_requirements.txt
 ```
+
+On first run (if `explicit_requirements.txt` does not exist yet), copy the example file first:
+
+```bash
+cp explicit_requirements.txt.example explicit_requirements.txt
+```
+
+When clearing and rebuilding `virtual/` (for example, after renaming or moving the repository folder), run **both** install commands so dashboard dependencies and any extra packages used by your app cards are restored:
+
+```bash
+rm -rf virtual
+python3 -m venv virtual
+source virtual/bin/activate
+pip install -r requirements.txt
+pip install -r explicit_requirements.txt
+```
+
+`terminal_server.py` automatically syncs `explicit_requirements.txt` on startup using `pip list --format=freeze` (excluding packages already in `requirements.txt`). `explicit_requirements.txt` is ignored by git so host-specific packages stay local.
 
 Generate a token:
 

@@ -1,0 +1,11 @@
+# Example explicit requirements for extra packages used by app cards.
+# Copy to `explicit_requirements.txt` (gitignored) or let terminal_server.py
+# generate/sync it automatically on startup using `pip list --format=freeze`.
+#
+# Packages already listed in `requirements.txt` (plus pip/setuptools/wheel)
+# are excluded during automatic sync.
+#
+# Example:
+# markitdown==0.1.0
+# python-dotenv==1.0.1
+# httpx==0.27.2
