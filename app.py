@@ -39,7 +39,7 @@ def load_env_values(path=ENV_FILE):
     return values
 
 st.set_page_config(
-    page_title="Server Dashboard",
+    page_title="Homelab Dashboard",
     page_icon=str(TITLE_IMAGE) if TITLE_IMAGE.exists() else "🖥️",
     layout="wide",
 )
