@@ -14,7 +14,9 @@ import os
 import re
 import secrets
 import shlex
+import signal
 import subprocess
+import threading
 import time
 from pathlib import Path
 from typing import Optional
@@ -53,7 +55,11 @@ ENV_VALUES = load_env_values()
 
 DEFAULT_TIMEOUT = int(ENV_VALUES.get("TERMINAL_COMMAND_TIMEOUT", "120"))
 MAX_TIMEOUT = int(ENV_VALUES.get("TERMINAL_MAX_TIMEOUT", "300"))
+AUTO_SHUTOFF_SECONDS = int(ENV_VALUES.get("AUTO_SHUTOFF_SECONDS", "300"))
 MAX_COMMAND_LENGTH = 4096
+
+_PROCESS_LOCK = threading.Lock()
+_ACTIVE_PROCESSES: dict[int, tuple[subprocess.Popen, threading.Timer]] = {}
 
 app = FastAPI(title="Restricted Terminal API", docs_url=None, redoc_url=None)
 
@@ -108,6 +114,10 @@ DENY_ARGS = [re.compile(pattern) for pattern in DENY_ARGUMENT_PATTERNS]
 class ExecuteRequest(BaseModel):
     command: str = Field(min_length=1, max_length=MAX_COMMAND_LENGTH)
     timeout: Optional[int] = Field(default=None, ge=1, le=MAX_TIMEOUT)
+
+
+class StopRequest(BaseModel):
+    pid: int = Field(gt=0)
 
 
 def authorize(authorization: Optional[str]):
@@ -186,6 +196,45 @@ def _build_exec_path() -> str:
     return ":".join(parts)
 
 
+def _terminate_process_group(pid: int, proc: subprocess.Popen) -> None:
+    if proc.poll() is not None:
+        return
+    try:
+        os.killpg(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    except OSError:
+        proc.terminate()
+    try:
+        proc.wait(timeout=3)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        except OSError:
+            proc.kill()
+
+
+def _auto_shutoff(pid: int) -> None:
+    with _PROCESS_LOCK:
+        entry = _ACTIVE_PROCESSES.pop(pid, None)
+    if entry:
+        proc, _timer = entry
+        _terminate_process_group(pid, proc)
+
+
+def _stop_tracked_process(pid: int) -> bool:
+    with _PROCESS_LOCK:
+        entry = _ACTIVE_PROCESSES.pop(pid, None)
+    if not entry:
+        return False
+    proc, timer = entry
+    timer.cancel()
+    _terminate_process_group(pid, proc)
+    return True
+
+
 def execute(argv: list[str], timeout: int):
     try:
         proc = subprocess.Popen(
@@ -202,10 +251,16 @@ def execute(argv: list[str], timeout: int):
                 "HOME": os.environ.get("HOME", "/tmp"),
             },
         )
+        shutoff_timer = threading.Timer(AUTO_SHUTOFF_SECONDS, _auto_shutoff, args=(proc.pid,))
+        shutoff_timer.daemon = True
+        with _PROCESS_LOCK:
+            _ACTIVE_PROCESSES[proc.pid] = (proc, shutoff_timer)
+        shutoff_timer.start()
         return {
             "returncode": 0,
             "pid": proc.pid,
             "started": True,
+            "auto_shutoff_seconds": AUTO_SHUTOFF_SECONDS,
         }
     except FileNotFoundError:
         raise HTTPException(404, "Executable was not found on the terminal server PATH")
@@ -321,3 +376,12 @@ def run_command(request: ExecuteRequest, authorization: Optional[str] = Header(d
     argv = validate_command(request.command)
     timeout = request.timeout or DEFAULT_TIMEOUT
     return execute(argv, timeout)
+
+
+@app.post("/v1/stop")
+def stop_command(request: StopRequest, authorization: Optional[str] = Header(default=None)):
+    authorize(authorization)
+    stopped = _stop_tracked_process(request.pid)
+    if not stopped:
+        raise HTTPException(404, f"No active tracked process found for PID {request.pid}")
+    return {"stopped": True, "pid": request.pid}

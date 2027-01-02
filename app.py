@@ -247,7 +247,7 @@ def open_url_in_browser(target_url):
     )
 
 
-def run_terminal_command(command, force_ui=False, target_url=""):
+def run_terminal_command(command, force_ui=False, target_url="", app_id=None):
     env_values = load_env_values()
     api_url = env_values.get("TERMINAL_API_URL", "http://127.0.0.1:8765").rstrip("/")
     api_token = env_values.get("TERMINAL_API_TOKEN", "").strip()
@@ -266,16 +266,25 @@ def run_terminal_command(command, force_ui=False, target_url=""):
         except ValueError:
             payload = {"detail": response.text}
         if response.ok:
+            pid = payload.get("pid")
+            shutoff_sec = payload.get("auto_shutoff_seconds", 300)
+            if app_id and pid:
+                pids = st.session_state.setdefault("running_pids", {})
+                pids[app_id] = pid
+            shutoff_min = max(1, round(shutoff_sec / 60))
             if force_ui and target_url:
                 with st.spinner(f"Waiting for {target_url}…"):
                     healthy = check_url_health(target_url, min_wait=5, max_wait=10)
                 if healthy:
                     open_url_in_browser(target_url)
-                    st.toast(f"Opening {target_url}…")
+                    st.toast(f"Opening {target_url}… (auto-stop in {shutoff_min}m)")
                 else:
                     st.warning(f"Command started, but {target_url} did not respond within 10s.")
                 return True
-            st.toast("Command started.")
+            if pid:
+                st.toast(f"Started (PID {pid}, auto-stop in {shutoff_min}m).")
+            else:
+                st.toast("Command started.")
             return False
         else:
             st.error(payload.get("detail", "Terminal API rejected the command."))
@@ -288,17 +297,71 @@ def run_terminal_command(command, force_ui=False, target_url=""):
         return False
 
 
+def stop_terminal_process(pid, app_id=None):
+    env_values = load_env_values()
+    api_url = env_values.get("TERMINAL_API_URL", "http://127.0.0.1:8765").rstrip("/")
+    api_token = env_values.get("TERMINAL_API_TOKEN", "").strip()
+    if not api_token:
+        st.error("Terminal API token is not configured. Set TERMINAL_API_TOKEN in .env.")
+        return
+    try:
+        response = requests.post(
+            f"{api_url}/v1/stop",
+            headers={"Authorization": f"Bearer {api_token}"},
+            json={"pid": int(pid)},
+            timeout=10,
+        )
+        if response.ok:
+            st.toast(f"Stopped PID {pid}.")
+        else:
+            try:
+                detail = response.json().get("detail", "Could not stop process.")
+            except ValueError:
+                detail = response.text
+            st.warning(detail)
+    except requests.RequestException as exc:
+        st.error(f"Cannot reach terminal server: {exc}")
+    finally:
+        if app_id:
+            st.session_state.get("running_pids", {}).pop(app_id, None)
+
+
+def get_used_ports(items):
+    entries = []
+    for item in items:
+        raw_url = (item.get("url") or "").strip()
+        if not raw_url:
+            continue
+        try:
+            parsed = urlparse(raw_url)
+            port = parsed.port
+        except ValueError:
+            port = None
+        if port is not None:
+            entries.append((port, item.get("name", "Unnamed app"), raw_url, item.get("mode", "url").upper()))
+    entries.sort(key=lambda entry: (entry[0], entry[1].casefold()))
+    return entries
+
+
 apps = load_apps()
+used_ports = get_used_ports(apps)
 
 # The image is used as the browser tab icon. The dashboard keeps the compact
 # original application-card layout, without a separate hero/banner panel.
-head_left, head_right = st.columns([1, 0.22], gap="small", vertical_alignment="center")
+head_left, head_ports, head_right = st.columns([1, 0.24, 0.22], gap="small", vertical_alignment="center")
 with head_left:
     st.markdown('<div class="section-title">Your applications</div>', unsafe_allow_html=True)
     st.markdown(
         f'<div class="section-caption">{len(apps)} apps saved · Choose Terminal to execute a command or URL to open a web app.</div>',
         unsafe_allow_html=True,
     )
+with head_ports:
+    with st.popover(f"Ports ({len(used_ports)})", use_container_width=True):
+        if used_ports:
+            for port, app_name, raw_url, app_mode in used_ports:
+                st.markdown(f"**`:{port}`** · {app_name} `{app_mode}`  \n{raw_url}")
+        else:
+            st.caption("No ports tracked yet. Add a URL or enable Force UI on a Terminal card.")
 with head_right:
     add_clicked = st.button("＋ Add app", key="add_app_button", type="primary", use_container_width=True)
 
@@ -314,6 +377,7 @@ def add_app_dialog():
     )
     url = ""
     command = ""
+    stop_command = ""
     force_ui = False
     if mode in ("URL", "Both"):
         url = st.text_input("App URL", placeholder="http://192.168.1.10:9000", key="add_app_url")
@@ -326,6 +390,12 @@ def add_app_dialog():
             key="add_app_command",
         )
     if mode == "Terminal":
+        stop_command = st.text_input(
+            "Stop command (optional)",
+            placeholder="docker stop my-container",
+            help="Optional command shown as a STOP button on the card.",
+            key="add_app_stop_command",
+        )
         force_ui = st.toggle(
             "Force UI",
             value=False,
@@ -354,10 +424,18 @@ def add_app_dialog():
                 "mode": mode.lower(),
                 "url": normalized_url,
                 "command": command.strip(),
+                "stop_command": stop_command.strip() if mode == "Terminal" else "",
                 "force_ui": bool(force_ui) if mode == "Terminal" else False,
             })
             save_apps(current)
-            for k in ("add_app_name", "add_app_mode", "add_app_url", "add_app_command", "add_app_force_ui"):
+            for k in (
+                "add_app_name",
+                "add_app_mode",
+                "add_app_url",
+                "add_app_command",
+                "add_app_stop_command",
+                "add_app_force_ui",
+            ):
                 st.session_state.pop(k, None)
             st.rerun()
         except ValueError as exc:
@@ -386,6 +464,7 @@ def edit_app_dialog(item):
     )
     url = ""
     command = ""
+    stop_command = ""
     force_ui = False
     if mode in ("URL", "Both"):
         url = st.text_input(
@@ -404,6 +483,13 @@ def edit_app_dialog(item):
             key=f"edit_command_{app_id}",
         )
     if mode == "Terminal":
+        stop_command = st.text_input(
+            "Stop command (optional)",
+            value=item.get("stop_command", ""),
+            placeholder="docker stop my-container",
+            help="Optional command shown as a STOP button on the card.",
+            key=f"edit_stop_command_{app_id}",
+        )
         force_ui = st.toggle(
             "Force UI",
             value=bool(item.get("force_ui", False)),
@@ -443,6 +529,7 @@ def edit_app_dialog(item):
                         "mode": mode.lower(),
                         "url": normalized_url,
                         "command": command.strip(),
+                        "stop_command": stop_command.strip() if mode == "Terminal" else "",
                         "force_ui": bool(force_ui) if mode == "Terminal" else False,
                     })
                 else:
@@ -453,6 +540,7 @@ def edit_app_dialog(item):
                 f"edit_mode_{app_id}",
                 f"edit_url_{app_id}",
                 f"edit_command_{app_id}",
+                f"edit_stop_command_{app_id}",
                 f"edit_force_ui_{app_id}",
             ):
                 st.session_state.pop(k, None)
@@ -536,7 +624,39 @@ else:
                         st.button("MISSING URL", key=f"missing-{app_id}", use_container_width=True, disabled=True)
                 elif mode == "terminal":
                     force_ui = bool(item.get("force_ui", False))
-                    if command and st.button(
+                    stop_command = (item.get("stop_command") or "").strip()
+                    tracked_pid = st.session_state.get("running_pids", {}).get(app_id)
+                    if (stop_command or tracked_pid) and command:
+                        run_col, stop_col = st.columns(2, gap="small")
+                        with run_col:
+                            if st.button(
+                                "RUN",
+                                key=f"terminal-{app_id}",
+                                use_container_width=True,
+                                type="secondary",
+                            ):
+                                show_open_link = run_terminal_command(
+                                    command,
+                                    force_ui=force_ui,
+                                    target_url=url,
+                                    app_id=app_id,
+                                )
+                                if show_open_link and url:
+                                    st.link_button("OPEN UI", url, use_container_width=True)
+                        with stop_col:
+                            stop_label = f"STOP"
+                            if st.button(
+                                stop_label,
+                                key=f"stop-{app_id}",
+                                use_container_width=True,
+                                type="secondary",
+                                help=f"Stop PID {tracked_pid}" if tracked_pid else "Run stop command",
+                            ):
+                                if stop_command:
+                                    run_terminal_command(stop_command)
+                                if tracked_pid:
+                                    stop_terminal_process(tracked_pid, app_id=app_id)
+                    elif command and st.button(
                         "RUN COMMAND",
                         key=f"terminal-{app_id}",
                         use_container_width=True,
@@ -546,6 +666,7 @@ else:
                             command,
                             force_ui=force_ui,
                             target_url=url,
+                            app_id=app_id,
                         )
                         if show_open_link and url:
                             st.link_button("OPEN UI", url, use_container_width=True)
